@@ -1,3 +1,4 @@
+#include "src/serving/vision/image_service/cpp/image_service.hpp"
 #include "tests/serving/api/http_server_test_helpers.hpp"
 #include "tests/support/doctest.hpp"
 
@@ -647,4 +648,37 @@ TEST_CASE("A rerank request that throws and one after the device is lost") {
   assert(calls == 2);
   server.stop();
   worker.join();
+}
+
+TEST_CASE("An image runner may keep its cancellation check") {
+  std::function<bool()> kept;
+  const auto images = std::make_shared<gufo::server::ImageService>(
+      std::make_shared<gufo::server::CallbackImageRunner>(
+          [&](const gufo::ext::ImageRequest&,
+              const gufo::ext::CancellationCheck& cancelled) {
+            kept = cancelled;
+            return gufo::ext::ImageResult{
+                .image = {.width = 1, .height = 1, .rgba = {1, 2, 3, 255}},
+                .metrics = {}};
+          },
+          gufo::ext::ImageCapabilities{}),
+      "image-test");
+  HttpServer server("127.0.0.1", 0, nullptr, nullptr, nullptr, nullptr, {},
+                    images);
+  std::string error;
+  assert(server.start(&error));
+  std::jthread worker([&] { server.run(false); });
+  const std::string body = R"({"prompt":"a","size":"64x64"})";
+  const std::string reply =
+      SendParts("127.0.0.1", server.port(),
+                {"POST /v1/images/generations HTTP/1.1\r\nContent-Type: "
+                 "application/json\r\nContent-Length: " +
+                 std::to_string(body.size()) + "\r\n\r\n" + body});
+  ExpectStatus(reply, 200);
+  assert(kept);
+  assert(!kept());
+  // A stop cancels every request, also one that has ended.
+  server.stop();
+  worker.join();
+  assert(kept());
 }
