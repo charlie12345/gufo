@@ -29,7 +29,8 @@ install it, run models, and extend it with your own.
 - [Two machines](two-machines/README.md): serve one model from two machines joined
   by USB4.
 - [AMD Radeon AI PRO R9700 (gfx1201)](r9700.md): build and serve on one or two
-  RDNA 4 discrete GPUs, including 512K context on a single 32 GiB card.
+  RDNA 4 discrete GPUs, including Qwen4 35B-A3B (`UD-Q4_K_XL` + `DFlash2`) at
+  512K context on a single 32 GiB card.
 - [Troubleshooting](troubleshooting.md): diagnostics, logs and common failures.
 - [Benchmarks](benchmarks.md): how the published speeds are measured.
 - [Versions](versions.md): what a release promises, where it's published and how to follow releases.

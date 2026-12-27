@@ -8,9 +8,9 @@ GTT overflow KV spillover for single-card 512K context.
 
 Read [docs/r9700.md](docs/r9700.md) whenever a task involves building for
 `gfx1201`, selecting a single GPU with `ROCR_VISIBLE_DEVICES`, serving
-`Qwen4-35B-A3B` on one R9700 (up to 240K in pure VRAM or 512K with automatic
-GTT KV spillover), configuring 2× R9700 TP=2 HIP IPC, or checking verified
-memory budgets and speeds.
+`Qwen4-35B-A3B` (`UD-Q4_K_XL` + `DFlash2-Q4_K_M`) on one R9700 (up to 240K in
+pure VRAM or 512K with automatic GTT KV spillover), configuring 2× R9700 TP=2
+HIP IPC, or checking verified memory budgets and speeds.
 
 Non-obvious environment invariants for `gfx1201` Linux hosts:
 
