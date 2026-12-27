@@ -1,5 +1,47 @@
 # AGENTS.md
 
+## RDNA 4 (R9700 / gfx1201) fork
+
+This repository's `r9700` branch adds AMD RDNA 4 (`gfx1201` / `gfx1200`)
+discrete-GPU support, single-host TP=2 HIP P2P IPC, and automatic host-mapped
+GTT overflow KV spillover for single-card 512K context.
+
+Read [docs/r9700.md](docs/r9700.md) whenever a task involves building for
+`gfx1201`, selecting a single GPU with `ROCR_VISIBLE_DEVICES`, serving
+`Qwen4-35B-A3B` on one R9700 (up to 240K in pure VRAM or 512K with automatic
+GTT KV spillover), configuring 2× R9700 TP=2 HIP IPC, or checking verified
+memory budgets and speeds.
+
+Non-obvious environment invariants for `gfx1201` Linux hosts:
+
+- **Configure flags:** Export `PATH="/opt/rocm/lib/llvm/bin:/opt/rocm/bin:$PATH"`
+  and pass `-DCMAKE_C_COMPILER=/opt/rocm/lib/llvm/bin/clang`,
+  `-DCMAKE_CXX_COMPILER=/opt/rocm/lib/llvm/bin/clang++`,
+  `-DCMAKE_HIP_COMPILER=/opt/rocm/lib/llvm/bin/clang++`,
+  `-DCMAKE_HIP_ARCHITECTURES=gfx1201`, `-DENGINE_ENABLE_HIP=ON`,
+  `-DENGINE_ENABLE_NPU=OFF`, and
+  `-DGUFO_EXTENSIONS="qwen;qwen4_35b_a3b;qwen38_flash_next;qwen3_reranker"`
+  (other model extensions still contain `gfx11`-only WMMA intrinsics).
+- **Runtime linker path:** Run built binaries with `LD_LIBRARY_PATH=/opt/rocm/lib`.
+- **Single-card selection:** On multi-GPU hosts, check `/sys/class/drm/card*/device/mem_info_vram_used`
+  and `amd-smi list`, then set `ROCR_VISIBLE_DEVICES=<index>` to target the
+  headless card.
+- **Single-card 512K memory rule:** Passing `-c 524288 -j 1` with
+  `UD-Q4_K_XL` automatically keeps all 23.01 GiB of GPU weights + 0.21 GiB
+  DFlash2 + ~5.0 GiB of KV in VRAM (1.0 GiB reserve) and spills only ~6.5 GiB
+  of overflow FP16 KV to PCIe GTT; requires >= 32 GiB free host RAM (64 GiB+
+  installed recommended) so the 10.73 GiB Engram table and overflow KV stay off
+  SSD. Up to ~240K on 1 card and up to 512K on 2× TP=2 spill 0 B to GTT.
+- **Speculative decoding & thinking:** Always pair Qwen4 35B-A3B with
+  `--speculative dflash2 --dflash-model <Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf>`
+  for full decode speed. Valid `reasoning_effort` values are `xhigh`, `high`,
+  `low`, and `off`; pair thinking mode with `--reasoning-budget <N>` or
+  `max_tokens >= 4096`.
+- **Completion check:** A `gfx1201` build/serve task is complete only after
+  `LD_LIBRARY_PATH=/opt/rocm/lib ./build-gfx1201/gufo diagnose` prints
+  `Compatibility Verdict: [supported]`, `GET /v1/models` returns HTTP 200, and
+  a `POST /v1/chat/completions` probe returns non-empty output.
+
 ## Platform and build
 
 Production packages target Linux x86-64 on an AMD RDNA 3.5 integrated GPU:

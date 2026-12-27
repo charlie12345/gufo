@@ -30,6 +30,39 @@ and checks each one against the original before optimizing it. Its cache is buil
 resend long conversations, and extensions let you bring your own model. Large
 models can also run across [two machines](docs/two-machines/README.md) joined by USB4.
 
+## AMD Radeon AI PRO R9700 (`gfx1201`) fork
+
+This fork's default `r9700` branch runs Gufo natively on one or two discrete
+AMD RDNA 4 GPUs (`gfx1201`), including **Qwen4 35B-A3B (`UD-Q4_K_XL` +
+`DFlash2`)** at **512K context** with unquantized FP16 KV cache on a single
+32 GiB R9700 (weights 100% in VRAM, automatic zero-copy PCIe GTT spillover for
+overflow KV, zero SSD reads during inference) and across 2× R9700 via HIP P2P
+IPC (`--tp-world-size 2 --tp-transport ipc`).
+
+See **[docs/r9700.md](docs/r9700.md)** for full single-card, 512K, dual-card
+TP=2, memory-budget, and verification instructions (and
+[`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md) for AI coding agent setup).
+
+```sh
+# Build for gfx1201 (Linux, ROCm 10.0)
+export PATH="/opt/rocm/lib/llvm/bin:/opt/rocm/bin:$PATH"
+cmake -S . -B build-gfx1201 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=/opt/rocm/lib/llvm/bin/clang \
+  -DCMAKE_CXX_COMPILER=/opt/rocm/lib/llvm/bin/clang++ \
+  -DCMAKE_HIP_COMPILER=/opt/rocm/lib/llvm/bin/clang++ \
+  -DCMAKE_HIP_ARCHITECTURES=gfx1201 -DENGINE_ENABLE_HIP=ON -DENGINE_ENABLE_NPU=OFF \
+  -DGUFO_EXTENSIONS="qwen;qwen4_35b_a3b;qwen38_flash_next;qwen3_reranker"
+cmake --build build-gfx1201 -j "$(nproc)" --target gufo
+
+# Serve Qwen4 35B-A3B UD-Q4_K_XL + DFlash2 at 512K context on one R9700
+LD_LIBRARY_PATH=/opt/rocm/lib ROCR_VISIBLE_DEVICES=0 \
+  ./build-gfx1201/gufo serve llm \
+  -m /path/to/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf \
+  --served-model-name qwen4-35b-a3b-q4 \
+  --speculative dflash2 --dflash-model /path/to/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf \
+  --think off -j 1 -c 524288 --cache-ram-bytes off -i 127.0.0.1 -p 8096
+```
+
 ## Choose a model
 
 <p align="center">
